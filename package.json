@@ -8,6 +8,8 @@
     "scripts": {
         "build": "tsc -p tsconfig.build.json",
         "start": "node dist/index.js",
+        "migration:revert": "npm run build && typeorm migration:revert -d dist/db/cli.js",
+        "migration:show": "npm run build && typeorm migration:show -d dist/db/cli.js",
         "typecheck": "tsc --noEmit",
         "lint": "eslint .",
         "lint:fix": "eslint . --fix",
@@ -39,7 +41,10 @@
         "typescript-eslint": "^8.77.0"
     },
     "dependencies": {
+        "better-sqlite3": "^13.2.0",
         "discord.js": "^14.28.1",
-        "dotenv": "^18.0.10"
+        "dotenv": "^18.0.10",
+        "reflect-metadata": "^0.2.2",
+        "typeorm": "^1.1.4"
     }
 }

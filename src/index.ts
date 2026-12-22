@@ -1,3 +1,4 @@
+import "reflect-metadata";
 import {
     Client,
     Events,
@@ -6,6 +7,8 @@ import {
     type Interaction,
 } from "discord.js";
 import { config as dotenvConfig } from "dotenv";
+import { DEFAULT_DB_PATH, initDatabase } from "./db/dataSource.js";
+import type { BotContext } from "./types/BotContext.js";
 import { loadCommands } from "./utils/loadCommands.js";
 
 dotenvConfig();
@@ -13,6 +16,12 @@ dotenvConfig();
 const client = new Client({
     intents: [GatewayIntentBits.Guilds],
 });
+
+const dbPath = process.env.DB_PATH ?? DEFAULT_DB_PATH;
+const db = await initDatabase(dbPath);
+console.log(`Database ready at ${dbPath}`);
+
+const context: BotContext = { db };
 
 const commands = await loadCommands();
 
@@ -34,7 +43,7 @@ async function handleInteraction(interaction: Interaction): Promise<void> {
     }
 
     try {
-        await command.execute(interaction);
+        await command.execute(interaction, context);
     } catch (error) {
         console.error(`Error running /${interaction.commandName}:`, error);
         const reply = {
@@ -66,6 +75,17 @@ async function registerCommands(readyClient: Client<true>): Promise<void> {
     } catch (error) {
         console.error("Failed to register commands:", error);
     }
+}
+
+async function shutdown(signal: string): Promise<void> {
+    console.log(`Received ${signal}, shutting down...`);
+    await client.destroy();
+    await db.destroy();
+    process.exit(0);
+}
+
+for (const signal of ["SIGINT", "SIGTERM"] as const) {
+    process.once(signal, () => void shutdown(signal));
 }
 
 void client.login(process.env.DISCORD_TOKEN);

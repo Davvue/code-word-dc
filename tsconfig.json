@@ -16,6 +16,10 @@
         // Other Outputs
         "sourceMap": true,
 
+        // TypeORM uses legacy decorators and reads the emitted type metadata
+        "experimentalDecorators": true,
+        "emitDecoratorMetadata": true,
+
         // Strict Type Checking
         "strict": true,
         "noImplicitAny": true,
