@@ -65,7 +65,12 @@ export async function redeem(
                 return failure("exhausted");
         }
 
-        const options = codeWord.rewardPool.options.filter((o) => o.weight > 0);
+        const options = codeWord.rewardPool.options
+            .filter((o) => o.weight > 0)
+            // The database returns rows in no guaranteed order. Sorting
+            // doesn't change the odds, but makes a given roll always map to
+            // the same option (most likely first, `id` breaks ties).
+            .sort((a, b) => b.weight - a.weight || a.id.localeCompare(b.id));
         if (options.length === 0) return failure("empty-pool");
         const { reward } = pickWeighted(options, random);
 

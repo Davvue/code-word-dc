@@ -41,11 +41,13 @@ describe("redeem", () => {
         const pool = await db
             .getRepository(RewardPool)
             .save({ guildId: GUILD, name: "XP booster" });
+        // Deliberately out of order: redeem sorts by weight, so rolls map
+        // 0–79 → 1h, 80–94 → 2h, 95–99 → 3h regardless of insertion order
         await db.getRepository(RewardOption).save(
             [
+                { weight: 5, durationMinutes: 180 },
                 { weight: 80, durationMinutes: 60 },
                 { weight: 15, durationMinutes: 120 },
-                { weight: 5, durationMinutes: 180 },
             ].map(({ weight, durationMinutes }) => ({
                 rewardPool: pool,
                 weight,
