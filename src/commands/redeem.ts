@@ -14,6 +14,7 @@ import {
     type RedeemFailure,
 } from "../rewards/redeem.js";
 import type { BotContext } from "../types/BotContext.js";
+import { formatDuration } from "../utils/formatDuration.js";
 
 export const data = new SlashCommandBuilder()
     .setName("redeem")
@@ -99,11 +100,3 @@ const failureMessages: Record<RedeemFailure, string> = {
     "empty-pool":
         "That code word isn't set up correctly yet. Please let a moderator know.",
 };
-
-function formatDuration(minutes: number): string {
-    if (minutes % 60 === 0) {
-        const hours = minutes / 60;
-        return `${String(hours)} hour${hours === 1 ? "" : "s"}`;
-    }
-    return `${String(minutes)} minute${minutes === 1 ? "" : "s"}`;
-}

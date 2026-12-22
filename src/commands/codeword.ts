@@ -19,6 +19,7 @@ import {
     type CreateCodeWordFailure,
 } from "../rewards/codeWords.js";
 import type { BotContext } from "../types/BotContext.js";
+import { fitLines } from "../utils/fitLines.js";
 import { parseUtcDateTime } from "../utils/parseUtcDateTime.js";
 
 enum SubCommands {
@@ -34,9 +35,6 @@ enum Options {
     MAX_REDEEMS = "max-redeems",
     VALID_UNTIL = "valid-until",
 }
-
-/** Discord rejects messages over 2000 characters. */
-const MESSAGE_LIMIT = 2000;
 
 export const data = new SlashCommandBuilder()
     .setName("codeword")
@@ -210,7 +208,7 @@ async function listHandler(
     }
 
     const lines = summaries.map((summary) => formatListLine(summary));
-    await interaction.editReply(fitLines(lines, MESSAGE_LIMIT));
+    await interaction.editReply(fitLines(lines));
 }
 
 function formatListLine({ codeWord, redeemed }: CodeWordSummary): string {
@@ -225,20 +223,6 @@ function formatListLine({ codeWord, redeemed }: CodeWordSummary): string {
               ? `expired ${time(codeWord.validUntil, TimestampStyles.RelativeTime)}`
               : `valid until ${formatDate(codeWord.validUntil)}`;
     return `- **${codeWord.redeemPhrase}** · ${codeWord.rewardPool.name} · ${redeems} · ${expiry}`;
-}
-
-/** Joins as many lines as fit into `limit`, noting how many were left out. */
-function fitLines(lines: string[], limit: number): string {
-    let text = "";
-    for (const [index, line] of lines.entries()) {
-        const remaining = lines.length - index;
-        const more = `\n...and ${String(remaining)} more`;
-        if (text.length + line.length + 1 + more.length > limit) {
-            return text + more;
-        }
-        text += (text === "" ? "" : "\n") + line;
-    }
-    return text;
 }
 
 async function deleteHandler(

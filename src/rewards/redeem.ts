@@ -3,6 +3,7 @@ import { CodeWord, Redemption, RoleGrant } from "../db/entities/index.js";
 import { transaction } from "../db/transaction.js";
 import type { Reward, TimedRoleReward } from "../types/Reward.js";
 import { pickWeighted, type RandomInt } from "./pickWeighted.js";
+import { sortOptions } from "./rewardPools.js";
 
 /** What was granted, with details only known once it's applied. */
 export type GrantedReward = TimedRoleReward & { expiresAt: Date };
@@ -65,12 +66,9 @@ export async function redeem(
                 return failure("exhausted");
         }
 
-        const options = codeWord.rewardPool.options
-            .filter((o) => o.weight > 0)
-            // The database returns rows in no guaranteed order. Sorting
-            // doesn't change the odds, but makes a given roll always map to
-            // the same option (most likely first, `id` breaks ties).
-            .sort((a, b) => b.weight - a.weight || a.id.localeCompare(b.id));
+        const options = sortOptions(
+            codeWord.rewardPool.options.filter((o) => o.weight > 0)
+        );
         if (options.length === 0) return failure("empty-pool");
         const { reward } = pickWeighted(options, random);
 
