@@ -18,7 +18,15 @@ function isCommandFile(file: string): boolean {
  */
 export async function loadCommands(): Promise<Collection<string, Command>> {
     const commands = new Collection<string, Command>();
-    const files = (await readdir(commandsDir)).filter(isCommandFile);
+
+    let files;
+    try {
+        files = (await readdir(commandsDir)).filter(isCommandFile);
+    } catch (err) {
+        const message = err instanceof Error ? err.message : err;
+        console.error("Failed to read commands directory", message);
+        return commands;
+    }
 
     for (const file of files) {
         const mod: unknown = await import(new URL(file, commandsDir).href);
