@@ -1,36 +1,41 @@
 {
-  "name": "code-word-dc",
-  "version": "1.0.0",
-  "description": "",
-  "private": true,
-  "type": "module",
-  "main": "dist/index.js",
-  "scripts": {
-    "build": "tsc",
-    "start": "node dist/index.js",
-    "typecheck": "tsc --noEmit",
-    "lint": "eslint .",
-    "lint:fix": "eslint . --fix",
-    "format": "prettier . --write",
-    "format:check": "prettier . --check",
-    "test": "echo \"Error: no test specified\" && exit 1"
-  },
-  "homepage": "https://github.com/Davvue/code-word-dc#readme",
-  "bugs": {
-    "url": "https://github.com/Davvue/code-word-dc/issues"
-  },
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/Davvue/code-word-dc.git"
-  },
-  "devDependencies": {
-    "@eslint/js": "^10.0.1",
-    "@types/node": "^26.6.12",
-    "eslint": "^10.17.0",
-    "eslint-config-prettier": "^10.2.0",
-    "eslint-plugin-prettier": "^5.5.7",
-    "prettier": "^3.10.3",
-    "typescript": "^6.0.3",
-    "typescript-eslint": "^8.77.0"
-  }
+    "name": "code-word-dc",
+    "version": "1.0.0",
+    "description": "",
+    "private": true,
+    "type": "module",
+    "main": "dist/index.js",
+    "scripts": {
+        "build": "tsc -p tsconfig.build.json",
+        "start": "node dist/index.js",
+        "typecheck": "tsc --noEmit",
+        "lint": "eslint .",
+        "lint:fix": "eslint . --fix",
+        "format": "prettier . --write",
+        "format:check": "prettier . --check",
+        "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js",
+        "test:watch": "npm test -- --watch",
+        "test:coverage": "npm test -- --coverage"
+    },
+    "homepage": "https://github.com/Davvue/code-word-dc#readme",
+    "bugs": {
+        "url": "https://github.com/Davvue/code-word-dc/issues"
+    },
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/Davvue/code-word-dc.git"
+    },
+    "devDependencies": {
+        "@eslint/js": "^10.0.1",
+        "@jest/globals": "^30.5.2",
+        "@types/node": "^26.6.12",
+        "eslint": "^10.17.0",
+        "eslint-config-prettier": "^10.2.0",
+        "eslint-plugin-prettier": "^5.5.7",
+        "jest": "^30.5.2",
+        "prettier": "^3.10.3",
+        "ts-jest": "^29.4.15",
+        "typescript": "^6.0.3",
+        "typescript-eslint": "^8.77.0"
+    }
 }
