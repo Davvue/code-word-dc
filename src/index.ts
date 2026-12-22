@@ -4,6 +4,7 @@ import {
     Events,
     GatewayIntentBits,
     MessageFlags,
+    type AutocompleteInteraction,
     type Interaction,
 } from "discord.js";
 import { config as dotenvConfig } from "dotenv";
@@ -34,6 +35,10 @@ client.on(Events.InteractionCreate, (interaction) => {
 });
 
 async function handleInteraction(interaction: Interaction): Promise<void> {
+    if (interaction.isAutocomplete()) {
+        await handleAutocomplete(interaction);
+        return;
+    }
     if (!interaction.isChatInputCommand()) return;
 
     const command = commands.get(interaction.commandName);
@@ -59,6 +64,24 @@ async function handleInteraction(interaction: Interaction): Promise<void> {
         } else {
             await interaction.reply(reply);
         }
+    }
+}
+
+async function handleAutocomplete(
+    interaction: AutocompleteInteraction
+): Promise<void> {
+    const command = commands.get(interaction.commandName);
+    try {
+        await command?.autocomplete?.(interaction, context);
+    } catch (error) {
+        console.error(
+            `Error autocompleting /${interaction.commandName}:`,
+            error
+        );
+    }
+    // Discord expects an answer within 3 seconds; fall back to no choices
+    if (!interaction.responded) {
+        await interaction.respond([]).catch(() => undefined);
     }
 }
 
