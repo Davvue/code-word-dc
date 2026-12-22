@@ -1,6 +1,6 @@
 import { readdir } from "node:fs/promises";
 import { Collection } from "discord.js";
-import { isCommand, type Command } from "../types/command.js";
+import { isCommand, type Command } from "../types/Command.js";
 
 const commandsDir = new URL("../commands/", import.meta.url);
 

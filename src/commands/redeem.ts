@@ -1,0 +1,109 @@
+import {
+    type ChatInputCommandInteraction,
+    DiscordAPIError,
+    InteractionContextType,
+    MessageFlags,
+    RESTJSONErrorCodes,
+    SlashCommandBuilder,
+    time,
+    TimestampStyles,
+} from "discord.js";
+import {
+    redeem,
+    type GrantedReward,
+    type RedeemFailure,
+} from "../rewards/redeem.js";
+import type { BotContext } from "../types/BotContext.js";
+
+export const data = new SlashCommandBuilder()
+    .setName("redeem")
+    .setDescription("Redeem a code word from stream")
+    .setContexts(InteractionContextType.Guild)
+    .addStringOption((option) =>
+        option
+            .setName("phrase")
+            .setDescription("The code word from stream")
+            .setRequired(true)
+            .setMaxLength(255)
+    );
+
+export async function execute(
+    interaction: ChatInputCommandInteraction,
+    { db }: BotContext
+): Promise<void> {
+    if (!interaction.inCachedGuild()) {
+        await interaction.reply({
+            content: "Code words can only be redeemed in a server.",
+            flags: MessageFlags.Ephemeral,
+        });
+        return;
+    }
+
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    const { member } = interaction;
+
+    try {
+        const result = await redeem(
+            db,
+            {
+                guildId: interaction.guildId,
+                userId: interaction.user.id,
+                phrase: interaction.options.getString("phrase", true),
+            },
+            // Once `Reward` has more types, switch on `granted.type` here
+            async (granted) => {
+                await member.roles.add(granted.roleId, "Redeemed a code word");
+            }
+        );
+
+        await interaction.editReply({
+            content: result.ok
+                ? successMessage(result.granted)
+                : failureMessages[result.reason],
+            allowedMentions: { parse: [] },
+        });
+    } catch (error) {
+        if (
+            error instanceof DiscordAPIError &&
+            error.code === RESTJSONErrorCodes.MissingPermissions
+        ) {
+            console.error(
+                `Missing permission to grant a role in guild ${interaction.guildId}:`,
+                error.message
+            );
+            await interaction.editReply(
+                "I couldn't give you the role. Please let a moderator know, " +
+                    "your code word hasn't been used up."
+            );
+            return;
+        }
+        throw error;
+    }
+}
+
+function successMessage(granted: GrantedReward): string {
+    return (
+        `You got <@&${granted.roleId}> for ` +
+        `**${formatDuration(granted.durationMinutes)}**! ` +
+        `It's active until ${time(granted.expiresAt, TimestampStyles.ShortTime)} ` +
+        `(${time(granted.expiresAt, TimestampStyles.RelativeTime)}).`
+    );
+}
+
+const failureMessages: Record<RedeemFailure, string> = {
+    unknown: "That code word doesn't exist. Check the spelling and try again.",
+    expired: "That code word has expired.",
+    exhausted:
+        "That code word has already been redeemed the maximum number of times.",
+    "already-redeemed": "You've already redeemed that code word.",
+    "empty-pool":
+        "That code word isn't set up correctly yet. Please let a moderator know.",
+};
+
+function formatDuration(minutes: number): string {
+    if (minutes % 60 === 0) {
+        const hours = minutes / 60;
+        return `${String(hours)} hour${hours === 1 ? "" : "s"}`;
+    }
+    return `${String(minutes)} minute${minutes === 1 ? "" : "s"}`;
+}
