@@ -8,6 +8,10 @@ import {
 } from "discord.js";
 import { config as dotenvConfig } from "dotenv";
 import { DEFAULT_DB_PATH, initDatabase } from "./db/dataSource.js";
+import {
+    discordRoleRemover,
+    startRoleGrantExpiry,
+} from "./rewards/expireRoleGrants.js";
 import type { BotContext } from "./types/BotContext.js";
 import { loadCommands } from "./utils/loadCommands.js";
 
@@ -58,11 +62,18 @@ async function handleInteraction(interaction: Interaction): Promise<void> {
     }
 }
 
+let stopRoleGrantExpiry: (() => Promise<void>) | undefined;
+
 client.once(Events.ClientReady, (readyClient) => {
     console.log(
         `Successfully started! Logged in as ${readyClient.user.username}`
     );
     void registerCommands(readyClient);
+    // Also catches up on grants that expired while the bot was offline
+    stopRoleGrantExpiry = startRoleGrantExpiry(
+        db,
+        discordRoleRemover(readyClient)
+    );
 });
 
 // Overwrites the bot's global commands with the ones in src/commands.
@@ -79,6 +90,7 @@ async function registerCommands(readyClient: Client<true>): Promise<void> {
 
 async function shutdown(signal: string): Promise<void> {
     console.log(`Received ${signal}, shutting down...`);
+    await stopRoleGrantExpiry?.();
     await client.destroy();
     await db.destroy();
     process.exit(0);
