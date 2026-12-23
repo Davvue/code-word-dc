@@ -44,6 +44,19 @@ every role it hands out. Slash commands are registered globally on startup.
 
 ### Docker
 
+The sample [`docker-compose.yml`](docker-compose.yml) runs the published
+image on a server, with the database in a named volume, log rotation and a
+locked-down container:
+
+```sh
+cp .env.example .env   # then fill in DISCORD_TOKEN
+docker compose up -d
+docker compose logs -f bot
+```
+
+Update with `docker compose pull && docker compose up -d`. To build and run
+the image yourself instead:
+
 ```sh
 docker build -t code-word-dc .
 docker run -e DISCORD_TOKEN=... -v code-word-data:/app/data code-word-dc
