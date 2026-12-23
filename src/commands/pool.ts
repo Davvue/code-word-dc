@@ -39,7 +39,10 @@ import {
     plural,
     truncate,
 } from "../utils/format.js";
+import { createLogger } from "../utils/logger.js";
 import { runSubcommand, type SubcommandHandler } from "../utils/subcommands.js";
+
+const logger = createLogger("pool");
 
 enum SubCommands {
     CREATE = "create",
@@ -229,6 +232,12 @@ async function createHandler(
         interaction.guildId,
         interaction.options.getString(Options.NAME, true)
     );
+    if (result.ok) {
+        logger.info("Pool created", {
+            ...actor(interaction),
+            pool: result.pool.name,
+        });
+    }
     await interaction.editReply(
         result.ok
             ? `Created pool **${result.pool.name}**. ` +
@@ -245,6 +254,7 @@ async function deleteHandler(
     const result = await deletePool(db, interaction.guildId, name);
 
     if (result.ok) {
+        logger.info("Pool deleted", { ...actor(interaction), pool: name });
         await interaction.editReply(`Deleted pool **${name}**.`);
     } else if (result.reason === "in-use") {
         await interaction.editReply(
@@ -309,6 +319,16 @@ async function addOptionHandler(
         bot: guild.members.me,
     });
     if (problem !== null) {
+        logger.warn("Refused reward role", {
+            ...actor(interaction),
+            pool: poolName,
+            role: role.id,
+            reason: problem.reason,
+            permissions:
+                problem.reason === "dangerous-permissions"
+                    ? problem.permissions.join(",")
+                    : undefined,
+        });
         await interaction.editReply({
             content: rewardRoleMessage(problem, role, guild),
             allowedMentions: { parse: [] },
@@ -329,6 +349,15 @@ async function addOptionHandler(
         return;
     }
 
+    const { option } = result;
+    logger.info("Reward added", {
+        ...actor(interaction),
+        pool: poolName,
+        option: option.id,
+        role: option.reward.roleId,
+        minutes: option.reward.durationMinutes,
+        weight: option.weight,
+    });
     await replyWithPool(interaction, db, poolName, "Added the reward.");
 }
 
@@ -337,13 +366,22 @@ async function removeOptionHandler(
     { db }: BotContext
 ): Promise<void> {
     const poolName = interaction.options.getString(Options.POOL, true);
+    const optionId = interaction.options.getString(Options.OPTION, true);
     const result = await removeOption(
         db,
         interaction.guildId,
         poolName,
-        interaction.options.getString(Options.OPTION, true)
+        optionId
     );
 
+    if (result !== null) {
+        logger.info("Reward removed", {
+            ...actor(interaction),
+            pool: poolName,
+            option: optionId,
+            remaining: result.remaining,
+        });
+    }
     if (result === null) {
         await interaction.editReply(
             "There's no such reward in that pool. Pick one from the suggestions."
@@ -359,6 +397,11 @@ async function removeOptionHandler(
     }
 
     await replyWithPool(interaction, db, poolName, "Removed the reward.");
+}
+
+/** Who did something, for audit log entries. */
+function actor(interaction: GuildInteraction): { guild: string; user: string } {
+    return { guild: interaction.guildId, user: interaction.user.id };
 }
 
 /** Replies with `message` followed by the pool's current rewards. */

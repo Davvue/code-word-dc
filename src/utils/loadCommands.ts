@@ -1,6 +1,9 @@
 import { readdir } from "node:fs/promises";
 import { Collection } from "discord.js";
 import { isCommand, type Command } from "../types/Command.js";
+import { createLogger } from "./logger.js";
+
+const logger = createLogger("commands");
 
 const commandsDir = new URL("../commands/", import.meta.url);
 
@@ -22,9 +25,8 @@ export async function loadCommands(): Promise<Collection<string, Command>> {
     let files;
     try {
         files = (await readdir(commandsDir)).filter(isCommandFile);
-    } catch (err) {
-        const message = err instanceof Error ? err.message : err;
-        console.error("Failed to read commands directory", message);
+    } catch (error) {
+        logger.error("Failed to read commands directory", { error });
         return commands;
     }
 
@@ -32,14 +34,14 @@ export async function loadCommands(): Promise<Collection<string, Command>> {
         const mod: unknown = await import(new URL(file, commandsDir).href);
 
         if (!isCommand(mod)) {
-            console.warn(
-                `[commands] Skipping ${file}: missing "data" or "execute" export.`
-            );
+            logger.warn('Skipping file without "data" or "execute" export', {
+                file,
+            });
             continue;
         }
         if (commands.has(mod.data.name)) {
             throw new Error(
-                `[commands] Duplicate command name "${mod.data.name}" in ${file}.`
+                `Duplicate command name "${mod.data.name}" in ${file}.`
             );
         }
 

@@ -16,6 +16,9 @@ import {
 import type { BotContext } from "../types/BotContext.js";
 import { AttemptLimiter } from "../utils/attemptLimiter.js";
 import { formatDuration } from "../utils/format.js";
+import { createLogger } from "../utils/logger.js";
+
+const logger = createLogger("redeem");
 
 const PHRASE_OPTION = "phrase";
 /**
@@ -62,6 +65,12 @@ export async function execute(
         `${interaction.guildId}:${interaction.user.id}`
     );
     if (!attempt.allowed) {
+        // Many wrong guesses in a row may mean someone is guessing phrases
+        logger.warn("Redeem rate limited", {
+            guild: interaction.guildId,
+            user: interaction.user.id,
+            retryAt: attempt.retryAt,
+        });
         await interaction.reply({
             content:
                 "Too many wrong code words. You can try again " +
@@ -87,8 +96,20 @@ export async function execute(
                 await member.roles.add(granted.roleId, "Redeemed a code word");
             }
         );
-        // Only wrong guesses count towards the limit
-        if (result.ok) attempt.refund();
+        const who = { guild: interaction.guildId, user: interaction.user.id };
+        if (result.ok) {
+            // Only wrong guesses count towards the limit
+            attempt.refund();
+            logger.info("Redeemed code word", {
+                ...who,
+                role: result.granted.roleId,
+                minutes: result.granted.durationMinutes,
+                expiresAt: result.granted.expiresAt,
+            });
+        } else {
+            // The phrase they typed isn't logged: it's arbitrary user input
+            logger.info("Redeem refused", { ...who, reason: result.reason });
+        }
 
         await interaction.editReply({
             content: result.ok
@@ -102,10 +123,11 @@ export async function execute(
             error instanceof DiscordAPIError &&
             error.code === RESTJSONErrorCodes.MissingPermissions
         ) {
-            console.error(
-                `Missing permission to grant a role in guild ${interaction.guildId}:`,
-                error.message
-            );
+            logger.error("Missing permission to grant reward role", {
+                guild: interaction.guildId,
+                user: interaction.user.id,
+                error,
+            });
             await interaction.editReply(
                 "I couldn't give you the role. Please let a moderator know, " +
                     "your code word hasn't been used up."

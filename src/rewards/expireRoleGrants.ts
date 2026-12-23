@@ -2,6 +2,9 @@ import { type Client, DiscordAPIError, RESTJSONErrorCodes } from "discord.js";
 import { In, LessThanOrEqual, Not, type DataSource } from "typeorm";
 import { RoleGrant } from "../db/entities/index.js";
 import { transaction } from "../db/transaction.js";
+import { createLogger } from "../utils/logger.js";
+
+const logger = createLogger("role-expiry");
 
 const BATCH_SIZE = 100;
 const INTERVAL_DURATION_MILLIS = 1000 * 60;
@@ -51,7 +54,10 @@ export async function expireRoleGrants(
                 if (await expireGrant(db, id, removeRole, now)) expired++;
             } catch (error) {
                 failed.push(id);
-                console.error(`Failed to expire role grant ${id}:`, error);
+                logger.warn("Failed to expire role grant, will retry", {
+                    grant: id,
+                    error,
+                });
             }
         }
 
@@ -77,6 +83,12 @@ async function expireGrant(
 
         await removeRole(grant);
         await tx.delete(RoleGrant, grant.id);
+        logger.info("Removed expired role", {
+            guild: grant.guildId,
+            user: grant.userId,
+            role: grant.roleId,
+            expiredAt: grant.expiresAt,
+        });
         return true;
     });
 }
@@ -94,7 +106,12 @@ export function discordRoleRemover(client: Client<true>): RemoveRole {
     return async ({ guildId, userId, roleId }) => {
         const guild = client.guilds.cache.get(guildId);
         // The bot is no longer in the server
-        if (guild === undefined) return;
+        if (guild === undefined) {
+            logger.debug("Not in server anymore, dropping grant", {
+                guild: guildId,
+            });
+            return;
+        }
         // Discord outage: keep the grant and retry later
         if (!guild.available) {
             throw new Error(`Guild ${guildId} is currently unavailable.`);
@@ -111,7 +128,14 @@ export function discordRoleRemover(client: Client<true>): RemoveRole {
                 error instanceof DiscordAPIError &&
                 NOTHING_TO_REMOVE.has(error.code)
             ) {
-                return; // member left or role deleted
+                // Member left or role deleted
+                logger.debug("Nothing to remove, dropping grant", {
+                    guild: guildId,
+                    user: userId,
+                    role: roleId,
+                    reason: error.message,
+                });
+                return;
             }
             throw error;
         }
@@ -133,15 +157,17 @@ export function startRoleGrantExpiry(
         if (running !== null) return; // previous sweep still busy
         running = expireRoleGrants(db, removeRole)
             .then(({ expired, failed }) => {
-                if (expired > 0 || failed > 0) {
-                    console.log(
-                        `Role grant expiry: ${String(expired)} expired, ` +
-                            `${String(failed)} failed.`
-                    );
+                if (failed > 0) {
+                    logger.warn("Sweep finished with failures", {
+                        expired,
+                        failed,
+                    });
+                } else if (expired > 0) {
+                    logger.info("Sweep finished", { expired });
                 }
             })
             .catch((error: unknown) => {
-                console.error("Role grant expiry failed:", error);
+                logger.error("Sweep failed", { error });
             })
             .finally(() => {
                 running = null;

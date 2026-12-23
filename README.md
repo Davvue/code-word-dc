@@ -30,6 +30,14 @@ npm start
 | --------------- | -------- | ----------------- |
 | `DISCORD_TOKEN` | yes      |                   |
 | `DB_PATH`       | no       | `data/bot.sqlite` |
+| `LOG_LEVEL`     | no       | `info`            |
+
+`LOG_LEVEL` is one of `debug`, `info`, `warn`, `error` or `silent`. Logs go to
+stdout (warnings and errors to stderr), one line per entry:
+
+```
+2026-12-23T20:00:00.000Z INFO  [redeem] Redeemed code word guild=… user=… role=… minutes=60
+```
 
 The bot needs the **Manage Roles** permission, and its role must be above
 every role it hands out. Slash commands are registered globally on startup.

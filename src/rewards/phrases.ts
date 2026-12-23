@@ -145,7 +145,7 @@ export const PHRASE_WORD_LISTS: readonly (readonly string[])[] = [
     THINGS,
 ];
 
-/** Generates a phrase like "legendary ninja ramen" (64,000 combinations). */
+/** Generates a phrase like "legendary ninja ramen" (~60,000 combinations). */
 export function generatePhrase(random: RandomInt = randomInt): string {
     return PHRASE_WORD_LISTS.map((words) => words[random(words.length)]).join(
         " "

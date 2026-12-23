@@ -22,7 +22,10 @@ import type { BotContext } from "../types/BotContext.js";
 import { toChoices } from "../utils/autocomplete.js";
 import { fitLines } from "../utils/fitLines.js";
 import { parseUtcDateTime } from "../utils/parseUtcDateTime.js";
+import { createLogger } from "../utils/logger.js";
 import { runSubcommand, type SubcommandHandler } from "../utils/subcommands.js";
+
+const logger = createLogger("codeword");
 
 enum SubCommands {
     CREATE = "create",
@@ -157,6 +160,15 @@ async function createHandler(
     }
 
     const { codeWord } = result;
+    logger.info("Code word created", {
+        guild: interaction.guildId,
+        user: interaction.user.id,
+        phrase: codeWord.redeemPhrase,
+        generated: options.getString(Options.PHRASE) === null,
+        pool: codeWord.rewardPool.name,
+        maxRedeems: codeWord.maximumRedeems,
+        validUntil: codeWord.validUntil,
+    });
     const details = [
         `pool **${codeWord.rewardPool.name}**`,
         codeWord.maximumRedeems == null
@@ -222,6 +234,13 @@ async function deleteHandler(
 ): Promise<void> {
     const phrase = interaction.options.getString(Options.PHRASE, true);
     const deleted = await deleteCodeWord(db, interaction.guildId, phrase);
+    if (deleted) {
+        logger.info("Code word deleted", {
+            guild: interaction.guildId,
+            user: interaction.user.id,
+            phrase,
+        });
+    }
     await interaction.editReply(
         deleted
             ? `Deleted code word **${phrase}**. Active boosters it handed out keep running until they expire.`
