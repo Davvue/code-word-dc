@@ -58,7 +58,7 @@ export const data = new SlashCommandBuilder()
                 o
                     .setName(Options.PHRASE)
                     .setDescription(
-                        "A custom phrase. Leave empty to generate one from a word pool (adjective-color-animal)"
+                        'A custom phrase. Leave empty to generate one, e.g. "legendary ninja ramen"'
                     )
                     .setMaxLength(MAX_PHRASE_LENGTH)
             )

@@ -74,12 +74,12 @@ describe("code words", () => {
             const result = await create({ phrase: null }, () => 0);
 
             expect(result.ok && result.codeWord.redeemPhrase).toBe(
-                "brave amber badger"
+                "ancient alchemist amulet"
             );
         });
 
         it("tries another phrase when the generated one is taken", async () => {
-            await create({ phrase: "brave amber badger" });
+            await create({ phrase: "ancient alchemist amulet" });
             const rolls = [0, 0, 0, 1, 1, 1];
 
             const result = await create(
@@ -88,12 +88,12 @@ describe("code words", () => {
             );
 
             expect(result.ok && result.codeWord.redeemPhrase).toBe(
-                "calm black bear"
+                "blessed archer arcade"
             );
         });
 
         it("gives up when every generated phrase is taken", async () => {
-            await create({ phrase: "brave amber badger" });
+            await create({ phrase: "ancient alchemist amulet" });
 
             expect(await create({ phrase: null }, () => 0)).toEqual({
                 ok: false,
