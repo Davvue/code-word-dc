@@ -14,6 +14,7 @@ import {
     type RedeemFailure,
 } from "../rewards/redeem.js";
 import type { BotContext } from "../types/BotContext.js";
+import { AttemptLimiter } from "../utils/attemptLimiter.js";
 import { formatDuration } from "../utils/format.js";
 
 const PHRASE_OPTION = "phrase";
@@ -22,6 +23,16 @@ const PHRASE_OPTION = "phrase";
  * ignored when matching) still gets through.
  */
 const MAX_INPUT_LENGTH = 255;
+
+/**
+ * Wrong guesses allowed per user and server. Generated phrases come from a
+ * small word list, so this keeps them from being guessed by trying them
+ * all. Only failed redeems count; typos now and then are fine.
+ */
+const failedRedeems = new AttemptLimiter({
+    maxAttempts: 5,
+    windowMs: 5 * 60_000,
+});
 
 export const data = new SlashCommandBuilder()
     .setName("redeem")
@@ -47,6 +58,19 @@ export async function execute(
         return;
     }
 
+    const attempt = failedRedeems.attempt(
+        `${interaction.guildId}:${interaction.user.id}`
+    );
+    if (!attempt.allowed) {
+        await interaction.reply({
+            content:
+                "Too many wrong code words. You can try again " +
+                `${time(attempt.retryAt, TimestampStyles.RelativeTime)}.`,
+            flags: MessageFlags.Ephemeral,
+        });
+        return;
+    }
+
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const { member } = interaction;
 
@@ -63,6 +87,8 @@ export async function execute(
                 await member.roles.add(granted.roleId, "Redeemed a code word");
             }
         );
+        // Only wrong guesses count towards the limit
+        if (result.ok) attempt.refund();
 
         await interaction.editReply({
             content: result.ok
@@ -71,6 +97,7 @@ export async function execute(
             allowedMentions: { parse: [] },
         });
     } catch (error) {
+        attempt.refund(); // our fault, not a wrong guess
         if (
             error instanceof DiscordAPIError &&
             error.code === RESTJSONErrorCodes.MissingPermissions

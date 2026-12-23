@@ -22,6 +22,10 @@ import {
     type PoolFailure,
     type PoolSummary,
 } from "../rewards/rewardPools.js";
+import {
+    checkRewardRole,
+    type RewardRoleProblem,
+} from "../rewards/rewardRoles.js";
 import type { BotContext } from "../types/BotContext.js";
 import {
     MAX_CHOICE_LENGTH,
@@ -298,9 +302,17 @@ async function addOptionHandler(
     const poolName = options.getString(Options.POOL, true);
     const role = options.getRole(Options.ROLE, true);
 
-    const problem = checkRole(guild, role);
+    const problem = checkRewardRole({
+        guild,
+        role,
+        member: interaction.member,
+        bot: guild.members.me,
+    });
     if (problem !== null) {
-        await interaction.editReply(problem);
+        await interaction.editReply({
+            content: rewardRoleMessage(problem, role, guild),
+            allowedMentions: { parse: [] },
+        });
         return;
     }
 
@@ -365,30 +377,48 @@ async function replyWithPool(
     });
 }
 
-/**
- * Catches roles the bot can't hand out now, instead of when a viewer
- * redeems. Returns a message explaining the problem, or null if it's fine.
- */
-function checkRole(guild: Guild, role: Role): string | null {
-    if (role.id === guild.id) return "@everyone can't be used as a reward.";
-    if (role.managed) {
-        return `${role.name} is managed by an integration or bot and can't be assigned.`;
+/** Explains why a role can't be a reward, in reply to `/pool add-option`. */
+function rewardRoleMessage(
+    problem: RewardRoleProblem,
+    role: Role,
+    guild: Guild
+): string {
+    switch (problem.reason) {
+        case "everyone":
+            return "@everyone can't be used as a reward.";
+        case "managed":
+            return `**${role.name}** is managed by an integration or bot and can't be assigned.`;
+        case "dangerous-permissions":
+            return (
+                `**${role.name}** has moderation or admin permissions ` +
+                `(${problem.permissions.map(formatPermission).join(", ")}). ` +
+                "Everyone who redeems a code word would get them, so it can't be a reward."
+            );
+        case "member-missing-manage-roles":
+            return "You need the **Manage Roles** permission to use roles as rewards.";
+        case "member-role-too-low":
+            return `Your highest role must be above **${role.name}** to use it as a reward.`;
+        case "bot-unknown":
+            return "I couldn't check my own permissions. Please try again.";
+        case "bot-missing-manage-roles":
+            return "I need the **Manage Roles** permission to hand out roles.";
+        case "bot-role-too-low": {
+            const myRole = guild.members.me?.roles.highest.name ?? "my role";
+            return (
+                `My role is below **${role.name}**, so I can't assign it. ` +
+                `Move **${myRole}** above it in Server Settings → Roles.`
+            );
+        }
+        default: {
+            const unhandled: never = problem;
+            throw new Error(`Unhandled problem ${JSON.stringify(unhandled)}`);
+        }
     }
+}
 
-    const me = guild.members.me;
-    if (me === null) {
-        return "I couldn't check my own permissions. Please try again.";
-    }
-    if (!me.permissions.has(PermissionFlagsBits.ManageRoles)) {
-        return "I need the **Manage Roles** permission to hand out roles.";
-    }
-    if (me.roles.highest.comparePositionTo(role) <= 0) {
-        return (
-            `My role is below **${role.name}**, so I can't assign it. ` +
-            `Move **${me.roles.highest.name}** above it in Server Settings → Roles.`
-        );
-    }
-    return null;
+/** "BanMembers" → "Ban Members" */
+function formatPermission(permission: string): string {
+    return permission.replace(/(?<=[a-z])(?=[A-Z])/g, " ");
 }
 
 function formatPool(
