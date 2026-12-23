@@ -1,5 +1,10 @@
 import { randomInt } from "node:crypto";
-import type { RandomInt } from "./pickWeighted.js";
+import type { RandomInt } from "../types/RandomInt.js";
+
+/** Phrases are matched case-insensitively and ignoring extra whitespace. */
+export function normalizePhrase(phrase: string): string {
+    return phrase.trim().toLowerCase().replace(/\s+/g, " ");
+}
 
 // Short, common words that are easy to spell when typed from a stream.
 const ADJECTIVES = [

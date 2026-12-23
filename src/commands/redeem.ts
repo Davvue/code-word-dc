@@ -14,7 +14,14 @@ import {
     type RedeemFailure,
 } from "../rewards/redeem.js";
 import type { BotContext } from "../types/BotContext.js";
-import { formatDuration } from "../utils/formatDuration.js";
+import { formatDuration } from "../utils/format.js";
+
+const PHRASE_OPTION = "phrase";
+/**
+ * Longer than any stored phrase, so input with extra whitespace (which is
+ * ignored when matching) still gets through.
+ */
+const MAX_INPUT_LENGTH = 255;
 
 export const data = new SlashCommandBuilder()
     .setName("redeem")
@@ -22,10 +29,10 @@ export const data = new SlashCommandBuilder()
     .setContexts(InteractionContextType.Guild)
     .addStringOption((option) =>
         option
-            .setName("phrase")
+            .setName(PHRASE_OPTION)
             .setDescription("The code word from stream")
             .setRequired(true)
-            .setMaxLength(255)
+            .setMaxLength(MAX_INPUT_LENGTH)
     );
 
 export async function execute(
@@ -49,7 +56,7 @@ export async function execute(
             {
                 guildId: interaction.guildId,
                 userId: interaction.user.id,
-                phrase: interaction.options.getString("phrase", true),
+                phrase: interaction.options.getString(PHRASE_OPTION, true),
             },
             // Once `Reward` has more types, switch on `granted.type` here
             async (granted) => {

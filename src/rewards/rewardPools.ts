@@ -2,9 +2,10 @@ import type { DataSource } from "typeorm";
 import { CodeWord, RewardOption, RewardPool } from "../db/entities/index.js";
 import { transaction } from "../db/transaction.js";
 import type { Reward } from "../types/Reward.js";
+import { filterChoices, MAX_CHOICE_LENGTH } from "../utils/autocomplete.js";
 
-/** Discord limits autocomplete choices to 100 characters. */
-export const MAX_POOL_NAME_LENGTH = 100;
+/** Pool names must fit in an autocomplete choice to be picked. */
+export const MAX_POOL_NAME_LENGTH = MAX_CHOICE_LENGTH;
 /** Keeps the sum of weights far below what `crypto.randomInt` accepts. */
 export const MAX_WEIGHT = 1_000_000;
 
@@ -34,13 +35,14 @@ export function chanceOf(
 export type PoolFailure =
     "unknown-pool" | "empty-name" | "name-too-long" | "duplicate-name";
 
-type Result<T> = ({ ok: true } & T) | { ok: false; reason: PoolFailure };
+type PoolResult<T> = ({ ok: true } & T) | { ok: false; reason: PoolFailure };
 
+/** Creates an empty pool. Names are trimmed and unique per guild. */
 export async function createPool(
     db: DataSource,
     guildId: string,
     name: string
-): Promise<Result<{ pool: RewardPool }>> {
+): Promise<PoolResult<{ pool: RewardPool }>> {
     const trimmed = name.trim();
     if (trimmed === "") return { ok: false, reason: "empty-name" };
     if (trimmed.length > MAX_POOL_NAME_LENGTH) {
@@ -101,7 +103,11 @@ export async function getPool(
         relations: { options: true },
     });
     if (pool === null) return null;
-    return summarize(db, pool);
+
+    const codeWords = await db
+        .getRepository(CodeWord)
+        .countBy({ rewardPool: { id: pool.id } });
+    return { pool, options: sortOptions(pool.options), codeWords };
 }
 
 /** All pools of a guild, alphabetically. */
@@ -114,25 +120,51 @@ export async function listPools(
         relations: { options: true },
         order: { name: "ASC" },
     });
-    return Promise.all(pools.map((pool) => summarize(db, pool)));
-}
+    if (pools.length === 0) return [];
 
-async function summarize(
-    db: DataSource,
-    pool: RewardPool
-): Promise<PoolSummary> {
-    const codeWords = await db
+    const counts = await db
         .getRepository(CodeWord)
-        .countBy({ rewardPool: { id: pool.id } });
-    return { pool, options: sortOptions(pool.options), codeWords };
+        .createQueryBuilder("codeWord")
+        .select("codeWord.reward_pool_id", "poolId")
+        .addSelect("COUNT(*)", "count")
+        .where("codeWord.reward_pool_id IN (:...ids)", {
+            ids: pools.map((p) => p.id),
+        })
+        .groupBy("codeWord.reward_pool_id")
+        .getRawMany<{ poolId: string; count: number }>();
+    const countById = new Map(counts.map((c) => [c.poolId, c.count]));
+
+    return pools.map((pool) => ({
+        pool,
+        options: sortOptions(pool.options),
+        codeWords: countById.get(pool.id) ?? 0,
+    }));
 }
 
+/** Pool names of a guild containing `query`, for autocomplete. */
+export async function suggestPoolNames(
+    db: DataSource,
+    guildId: string,
+    query: string
+): Promise<string[]> {
+    const pools = await db.getRepository(RewardPool).find({
+        select: { name: true },
+        where: { guildId },
+        order: { name: "ASC" },
+    });
+    return filterChoices(
+        pools.map((p) => p.name),
+        query
+    );
+}
+
+/** Adds a reward to a pool. Throws on a weight the command can't send. */
 export async function addOption(
     db: DataSource,
     guildId: string,
     poolName: string,
     { weight, reward }: { weight: number; reward: Reward }
-): Promise<Result<{ option: RewardOption }>> {
+): Promise<PoolResult<{ option: RewardOption }>> {
     if (!Number.isInteger(weight) || weight < 1 || weight > MAX_WEIGHT) {
         throw new RangeError(`Invalid weight ${String(weight)}`);
     }

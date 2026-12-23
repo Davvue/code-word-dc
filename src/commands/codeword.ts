@@ -14,13 +14,15 @@ import {
     listCodeWords,
     MAX_PHRASE_LENGTH,
     suggestPhrases,
-    suggestPoolNames,
     type CodeWordSummary,
     type CreateCodeWordFailure,
 } from "../rewards/codeWords.js";
+import { suggestPoolNames } from "../rewards/rewardPools.js";
 import type { BotContext } from "../types/BotContext.js";
+import { toChoices } from "../utils/autocomplete.js";
 import { fitLines } from "../utils/fitLines.js";
 import { parseUtcDateTime } from "../utils/parseUtcDateTime.js";
+import { runSubcommand, type SubcommandHandler } from "../utils/subcommands.js";
 
 enum SubCommands {
     CREATE = "create",
@@ -92,20 +94,12 @@ export const data = new SlashCommandBuilder()
     );
 
 type GuildInteraction = ChatInputCommandInteraction<"cached" | "raw">;
-type Handler = (
-    interaction: GuildInteraction,
-    context: BotContext
-) => Promise<void>;
 
-const handlers: Record<SubCommands, Handler> = {
+const handlers: Record<SubCommands, SubcommandHandler<GuildInteraction>> = {
     [SubCommands.CREATE]: createHandler,
     [SubCommands.LIST]: listHandler,
     [SubCommands.DELETE]: deleteHandler,
 };
-
-function isSubCommand(value: string): value is SubCommands {
-    return Object.values<string>(SubCommands).includes(value);
-}
 
 export async function execute(
     interaction: ChatInputCommandInteraction,
@@ -113,14 +107,9 @@ export async function execute(
 ): Promise<void> {
     if (!interaction.inGuild()) return; // setContexts keeps it guild-only
 
-    const subcommand = interaction.options.getSubcommand(true);
-    if (!isSubCommand(subcommand)) {
-        throw new Error(`Unknown subcommand /codeword ${subcommand}`);
-    }
-
     // Replies are ephemeral: phrases must stay secret until shown on stream
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-    await handlers[subcommand](interaction, context);
+    await runSubcommand(interaction, context, handlers);
 }
 
 export async function autocomplete(
@@ -135,9 +124,7 @@ export async function autocomplete(
             ? await suggestPoolNames(db, interaction.guildId, focused.value)
             : await suggestPhrases(db, interaction.guildId, focused.value);
 
-    await interaction.respond(
-        suggestions.map((value) => ({ name: value, value }))
-    );
+    await interaction.respond(toChoices(suggestions));
 }
 
 async function createHandler(
@@ -207,11 +194,15 @@ async function listHandler(
         return;
     }
 
-    const lines = summaries.map((summary) => formatListLine(summary));
+    const now = new Date();
+    const lines = summaries.map((summary) => formatListLine(summary, now));
     await interaction.editReply(fitLines(lines));
 }
 
-function formatListLine({ codeWord, redeemed }: CodeWordSummary): string {
+function formatListLine(
+    { codeWord, redeemed }: CodeWordSummary,
+    now: Date
+): string {
     const redeems =
         codeWord.maximumRedeems == null
             ? `${String(redeemed)} redeemed`
@@ -219,7 +210,7 @@ function formatListLine({ codeWord, redeemed }: CodeWordSummary): string {
     const expiry =
         codeWord.validUntil == null
             ? "no expiry"
-            : codeWord.validUntil <= new Date()
+            : codeWord.validUntil <= now
               ? `expired ${time(codeWord.validUntil, TimestampStyles.RelativeTime)}`
               : `valid until ${formatDate(codeWord.validUntil)}`;
     return `- **${codeWord.redeemPhrase}** · ${codeWord.rewardPool.name} · ${redeems} · ${expiry}`;

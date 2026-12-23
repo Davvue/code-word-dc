@@ -1,14 +1,13 @@
 import type { DataSource, EntityManager } from "typeorm";
 import { CodeWord, Redemption, RewardPool } from "../db/entities/index.js";
 import { transaction } from "../db/transaction.js";
-import type { RandomInt } from "./pickWeighted.js";
-import { generatePhrase } from "./phraseWords.js";
-import { normalizePhrase } from "./redeem.js";
+import type { RandomInt } from "../types/RandomInt.js";
+import { filterChoices, MAX_CHOICE_LENGTH } from "../utils/autocomplete.js";
+import { generatePhrase, normalizePhrase } from "./phrases.js";
 
-/** Discord limits autocomplete choices to 100 characters. */
-export const MAX_PHRASE_LENGTH = 100;
-/** Discord shows at most 25 autocomplete choices. */
-const MAX_SUGGESTIONS = 25;
+/** Phrases must fit in an autocomplete choice to be picked for deletion. */
+export const MAX_PHRASE_LENGTH = MAX_CHOICE_LENGTH;
+/** How often to retry when a generated phrase is already taken. */
 const GENERATE_ATTEMPTS = 20;
 
 export interface CreateCodeWordInput {
@@ -37,6 +36,10 @@ export interface CreateCodeWordOptions {
     random?: RandomInt;
 }
 
+/**
+ * Creates a code word for a pool, with the given phrase or a generated one.
+ * Fails instead of throwing for anything the user can fix.
+ */
 export async function createCodeWord(
     db: DataSource,
     input: CreateCodeWordInput,
@@ -158,23 +161,6 @@ export async function deleteCodeWord(
     });
 }
 
-/** Pool names of a guild containing `query`, for autocomplete. */
-export async function suggestPoolNames(
-    db: DataSource,
-    guildId: string,
-    query: string
-): Promise<string[]> {
-    const pools = await db.getRepository(RewardPool).find({
-        select: { name: true },
-        where: { guildId },
-        order: { name: "ASC" },
-    });
-    return filterSuggestions(
-        pools.map((p) => p.name),
-        query
-    );
-}
-
 /** Phrases of a guild containing `query`, for autocomplete. */
 export async function suggestPhrases(
     db: DataSource,
@@ -186,16 +172,8 @@ export async function suggestPhrases(
         where: { guildId },
         order: { redeemPhrase: "ASC" },
     });
-    return filterSuggestions(
+    return filterChoices(
         codeWords.map((c) => c.redeemPhrase),
         query
     );
-}
-
-function filterSuggestions(values: string[], query: string): string[] {
-    const needle = query.trim().toLowerCase();
-    return values
-        .filter((value) => value.length <= MAX_PHRASE_LENGTH)
-        .filter((value) => value.toLowerCase().includes(needle))
-        .slice(0, MAX_SUGGESTIONS);
 }

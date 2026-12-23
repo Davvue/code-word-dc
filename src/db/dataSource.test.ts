@@ -20,7 +20,7 @@ describe("initDatabase", () => {
         db = await initDatabase(":memory:");
 
         // Any SQL here means an entity changed without a migration:
-        // run `npm run migration:generate -- <Name>`.
+        // run `npm run migration:generate -- src/db/migrations/<Name>`.
         const pending = await db.driver.createSchemaBuilder().log();
         expect(pending.upQueries.map((q) => q.query)).toEqual([]);
     });

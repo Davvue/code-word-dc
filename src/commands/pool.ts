@@ -8,7 +8,6 @@ import {
     type Role,
     SlashCommandBuilder,
 } from "discord.js";
-import { suggestPoolNames } from "../rewards/codeWords.js";
 import {
     addOption,
     chanceOf,
@@ -19,12 +18,24 @@ import {
     MAX_POOL_NAME_LENGTH,
     MAX_WEIGHT,
     removeOption,
+    suggestPoolNames,
     type PoolFailure,
     type PoolSummary,
 } from "../rewards/rewardPools.js";
 import type { BotContext } from "../types/BotContext.js";
+import {
+    MAX_CHOICE_LENGTH,
+    MAX_CHOICES,
+    toChoices,
+} from "../utils/autocomplete.js";
 import { fitLines } from "../utils/fitLines.js";
-import { formatDuration } from "../utils/formatDuration.js";
+import {
+    formatDuration,
+    formatPercent,
+    plural,
+    truncate,
+} from "../utils/format.js";
+import { runSubcommand, type SubcommandHandler } from "../utils/subcommands.js";
 
 enum SubCommands {
     CREATE = "create",
@@ -47,8 +58,6 @@ enum Options {
 
 /** One year; longer boosters are almost certainly a typo. */
 const MAX_MINUTES = 365 * 24 * 60;
-/** Discord limits autocomplete choice names to 100 characters. */
-const MAX_CHOICE_NAME = 100;
 
 export const data = new SlashCommandBuilder()
     .setName("pool")
@@ -142,12 +151,8 @@ function poolOption<
 }
 
 type GuildInteraction = ChatInputCommandInteraction<"cached">;
-type Handler = (
-    interaction: GuildInteraction,
-    context: BotContext
-) => Promise<void>;
 
-const handlers: Record<SubCommands, Handler> = {
+const handlers: Record<SubCommands, SubcommandHandler<GuildInteraction>> = {
     [SubCommands.CREATE]: createHandler,
     [SubCommands.DELETE]: deleteHandler,
     [SubCommands.LIST]: listHandler,
@@ -156,10 +161,6 @@ const handlers: Record<SubCommands, Handler> = {
     [SubCommands.REMOVE_OPTION]: removeOptionHandler,
 };
 
-function isSubCommand(value: string): value is SubCommands {
-    return Object.values<string>(SubCommands).includes(value);
-}
-
 export async function execute(
     interaction: ChatInputCommandInteraction,
     context: BotContext
@@ -167,13 +168,8 @@ export async function execute(
     // Role checks need the cached guild (always there with the Guilds intent)
     if (!interaction.inCachedGuild()) return;
 
-    const subcommand = interaction.options.getSubcommand(true);
-    if (!isSubCommand(subcommand)) {
-        throw new Error(`Unknown subcommand /pool ${subcommand}`);
-    }
-
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-    await handlers[subcommand](interaction, context);
+    await runSubcommand(interaction, context, handlers);
 }
 
 export async function autocomplete(
@@ -189,29 +185,34 @@ export async function autocomplete(
             interaction.guildId,
             focused.value
         );
-        await interaction.respond(names.map((name) => ({ name, value: name })));
+        await interaction.respond(toChoices(names));
         return;
     }
 
     // Options of the pool picked in the same command
     const poolName = interaction.options.getString(Options.POOL) ?? "";
-    const summary = await getPool(db, interaction.guildId, poolName);
+    const options = (await getPool(db, interaction.guildId, poolName))?.options;
+    if (options === undefined) {
+        await interaction.respond([]);
+        return;
+    }
+
     const query = focused.value.trim().toLowerCase();
-    const choices = (summary?.options ?? [])
+    const choices = options
         .map((option) => ({
             name: truncate(
                 [
                     formatDuration(option.reward.durationMinutes),
                     `weight ${String(option.weight)}`,
-                    formatPercent(chanceOf(option, summary?.options ?? [])),
+                    formatPercent(chanceOf(option, options)),
                     roleName(interaction.guild, option.reward.roleId),
                 ].join(" · "),
-                MAX_CHOICE_NAME
+                MAX_CHOICE_LENGTH
             ),
             value: option.id,
         }))
         .filter((choice) => choice.name.toLowerCase().includes(query))
-        .slice(0, 25);
+        .slice(0, MAX_CHOICES);
     await interaction.respond(choices);
 }
 
@@ -316,13 +317,7 @@ async function addOptionHandler(
         return;
     }
 
-    const summary = await getPool(db, interaction.guildId, poolName);
-    await interaction.editReply({
-        content:
-            "Added the reward.\n\n" +
-            (summary === null ? "" : formatPool(guild, summary)),
-        allowedMentions: { parse: [] },
-    });
+    await replyWithPool(interaction, db, poolName, "Added the reward.");
 }
 
 async function removeOptionHandler(
@@ -351,11 +346,21 @@ async function removeOptionHandler(
         return;
     }
 
+    await replyWithPool(interaction, db, poolName, "Removed the reward.");
+}
+
+/** Replies with `message` followed by the pool's current rewards. */
+async function replyWithPool(
+    interaction: GuildInteraction,
+    db: BotContext["db"],
+    poolName: string,
+    message: string
+): Promise<void> {
     const summary = await getPool(db, interaction.guildId, poolName);
+    const details =
+        summary === null ? "" : `\n\n${formatPool(interaction.guild, summary)}`;
     await interaction.editReply({
-        content:
-            "Removed the reward.\n\n" +
-            (summary === null ? "" : formatPool(interaction.guild, summary)),
+        content: message + details,
         allowedMentions: { parse: [] },
     });
 }
@@ -371,8 +376,9 @@ function checkRole(guild: Guild, role: Role): string | null {
     }
 
     const me = guild.members.me;
-    if (me === null)
+    if (me === null) {
         return "I couldn't check my own permissions. Please try again.";
+    }
     if (!me.permissions.has(PermissionFlagsBits.ManageRoles)) {
         return "I need the **Manage Roles** permission to hand out roles.";
     }
@@ -385,7 +391,10 @@ function checkRole(guild: Guild, role: Role): string | null {
     return null;
 }
 
-function formatPool(guild: Guild, { pool, options, codeWords }: PoolSummary) {
+function formatPool(
+    guild: Guild,
+    { pool, options, codeWords }: PoolSummary
+): string {
     const header = `**${pool.name}** · used by ${plural(codeWords, "code word")}`;
     if (options.length === 0) {
         return `${header}\nNo rewards yet. Add one with \`/pool add-option\`.`;
@@ -415,17 +424,4 @@ const poolFailureMessages: Record<PoolFailure, string> = {
 
 function roleName(guild: Guild, roleId: string): string {
     return guild.roles.cache.get(roleId)?.name ?? "deleted role";
-}
-
-/** 0.8 → "80%", 1/3 → "33.3%" */
-function formatPercent(chance: number): string {
-    return `${String(Number((chance * 100).toFixed(1)))}%`;
-}
-
-function plural(count: number, noun: string): string {
-    return `${String(count)} ${noun}${count === 1 ? "" : "s"}`;
-}
-
-function truncate(text: string, max: number): string {
-    return text.length <= max ? text : `${text.slice(0, max - 1)}…`;
 }

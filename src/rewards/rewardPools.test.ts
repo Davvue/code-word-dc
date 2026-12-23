@@ -196,6 +196,26 @@ describe("reward pools", () => {
         ]);
     });
 
+    it("counts the code words using each pool", async () => {
+        await boosterPool();
+        await createPool(db, GUILD, "Another");
+        const pool = await db
+            .getRepository(RewardPool)
+            .findOneByOrFail({ guildId: GUILD, name: "XP booster" });
+        for (const redeemPhrase of ["open sesame", "secret word"]) {
+            await db
+                .getRepository(CodeWord)
+                .save({ guildId: GUILD, redeemPhrase, rewardPool: pool });
+        }
+
+        const pools = await listPools(db, GUILD);
+
+        expect(pools.map((p) => [p.pool.name, p.codeWords])).toEqual([
+            ["Another", 0],
+            ["XP booster", 2],
+        ]);
+    });
+
     it("sorts options by weight, then id", () => {
         const sorted = sortOptions([
             { id: "b", weight: 5 },

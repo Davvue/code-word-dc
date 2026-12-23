@@ -1,13 +1,14 @@
 {
     "name": "code-word-dc",
     "version": "1.0.0",
-    "description": "",
+    "description": "Discord bot that hands out timed role rewards for code words shown on stream",
     "private": true,
     "type": "module",
     "main": "dist/index.js",
     "scripts": {
         "build": "tsc -p tsconfig.build.json",
         "start": "node dist/index.js",
+        "migration:generate": "npm run build && typeorm migration:generate -d dist/db/cli.js -p",
         "migration:revert": "npm run build && typeorm migration:revert -d dist/db/cli.js",
         "migration:show": "npm run build && typeorm migration:show -d dist/db/cli.js",
         "typecheck": "tsc --noEmit",

@@ -8,8 +8,8 @@ import {
     deleteCodeWord,
     listCodeWords,
     suggestPhrases,
-    suggestPoolNames,
 } from "./codeWords.js";
+import { suggestPoolNames } from "./rewardPools.js";
 
 const GUILD = "100000000000000001";
 const OTHER_GUILD = "100000000000000002";

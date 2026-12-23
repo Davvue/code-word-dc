@@ -1,7 +1,5 @@
 import { randomInt } from "node:crypto";
-
-/** Returns a random integer in [0, max). */
-export type RandomInt = (max: number) => number;
+import type { RandomInt } from "../types/RandomInt.js";
 
 /**
  * Picks one item, each with a chance of `weight / sum of weights`.

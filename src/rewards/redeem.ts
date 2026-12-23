@@ -1,9 +1,13 @@
 import type { DataSource, EntityManager } from "typeorm";
 import { CodeWord, Redemption, RoleGrant } from "../db/entities/index.js";
 import { transaction } from "../db/transaction.js";
+import type { RandomInt } from "../types/RandomInt.js";
 import type { Reward, TimedRoleReward } from "../types/Reward.js";
-import { pickWeighted, type RandomInt } from "./pickWeighted.js";
+import { normalizePhrase } from "./phrases.js";
+import { pickWeighted } from "./pickWeighted.js";
 import { sortOptions } from "./rewardPools.js";
+
+const MILLIS_PER_MINUTE = 60_000;
 
 /** What was granted, with details only known once it's applied. */
 export type GrantedReward = TimedRoleReward & { expiresAt: Date };
@@ -31,11 +35,10 @@ export interface RedeemOptions {
     random?: RandomInt;
 }
 
-/** Phrases are matched case-insensitively and ignoring extra whitespace. */
-export function normalizePhrase(phrase: string): string {
-    return phrase.trim().toLowerCase().replace(/\s+/g, " ");
-}
-
+/**
+ * Redeems a code word for a user: checks it can be redeemed, draws a reward
+ * from its pool, records it and applies it, all in one transaction.
+ */
 export async function redeem(
     db: DataSource,
     { guildId, userId, phrase }: RedeemRequest,
@@ -62,8 +65,9 @@ export async function redeem(
             const redeemed = await tx.countBy(Redemption, {
                 codeWord: { id: codeWord.id },
             });
-            if (redeemed >= codeWord.maximumRedeems)
+            if (redeemed >= codeWord.maximumRedeems) {
                 return failure("exhausted");
+            }
         }
 
         const options = sortOptions(
@@ -115,7 +119,9 @@ async function grantTimedRole(
         roleId: reward.roleId,
     });
     const start = Math.max(now.getTime(), existing?.expiresAt.getTime() ?? 0);
-    const expiresAt = new Date(start + reward.durationMinutes * 60_000);
+    const expiresAt = new Date(
+        start + reward.durationMinutes * MILLIS_PER_MINUTE
+    );
 
     if (existing === null) {
         await tx.insert(RoleGrant, {
