@@ -259,7 +259,7 @@ async function deleteHandler(
     } else if (result.reason === "in-use") {
         await interaction.editReply(
             `**${name}** is still used by ${plural(result.codeWords, "code word")}. ` +
-                "Delete those first with `/codeword delete`."
+                "Delete those first with `/code-word delete`."
         );
     } else {
         await interaction.editReply(poolFailureMessages[result.reason]);

@@ -25,7 +25,7 @@ import { parseUtcDateTime } from "../utils/parseUtcDateTime.js";
 import { createLogger } from "../utils/logger.js";
 import { runSubcommand, type SubcommandHandler } from "../utils/subcommands.js";
 
-const logger = createLogger("codeword");
+const logger = createLogger("code-word");
 
 enum SubCommands {
     CREATE = "create",
@@ -42,7 +42,7 @@ enum Options {
 }
 
 export const data = new SlashCommandBuilder()
-    .setName("codeword")
+    .setName("code-word")
     .setDescription("Manage server code words")
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
     .setContexts(InteractionContextType.Guild)
@@ -201,7 +201,7 @@ async function listHandler(
     const summaries = await listCodeWords(db, interaction.guildId);
     if (summaries.length === 0) {
         await interaction.editReply(
-            "There are no code words yet. Create one with `/codeword create`."
+            "There are no code words yet. Create one with `/code-word create`."
         );
         return;
     }

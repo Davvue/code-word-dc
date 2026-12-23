@@ -11,7 +11,7 @@ pool. The role is removed again when the time runs out.
 | `/redeem <phrase>`                 | Everyone      | Redeem a code word. Each user can redeem a code word once. |
 | `/pool create\|delete\|list\|show` | Manage Server | Manage reward pools.                                       |
 | `/pool add-option\|remove-option`  | Manage Server | Add or remove a timed role reward and its weight.          |
-| `/codeword create\|list\|delete`   | Manage Server | Manage code words. Leave out the phrase to generate one.   |
+| `/code-word create\|list\|delete`  | Manage Server | Manage code words. Leave out the phrase to generate one.   |
 
 Redeeming a role you already have adds the new time on top of what's left.
 
